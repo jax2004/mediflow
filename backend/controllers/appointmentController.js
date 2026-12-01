@@ -336,3 +336,67 @@ export const getDoctorAppointments = async (req, res) => {
     return res.status(500).json({ message: 'Server error' });
   }
 };
+
+
+
+// PATCH /api/appointments/:id/complete  (doctor only)
+export const markAppointmentCompleted = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    // Check id format first (blocks bad input)
+    if (typeof id !== 'string' || !OBJECT_ID_RE.test(id)) {
+      return res.status(400).json({ message: 'Valid appointment id required' });
+    }
+
+    // Get the doctor profile from the logged-in user, never from the request
+    const doctor = await Doctor.findOne({ user: req.user._id }).select('_id');
+    if (!doctor) {
+      return res.status(404).json({ message: 'Doctor profile not found' });
+    }
+
+    // Only this doctor's own appointment. Others get 404 (no info leak)
+    const appointment = await Appointment.findOne({ _id: id, doctor: doctor._id });
+    if (!appointment) {
+      return res.status(404).json({ message: 'Appointment not found' });
+    }
+
+    // Only a confirmed appointment can be completed
+    if (appointment.status !== 'confirmed') {
+      return res
+        .status(409)
+        .json({ message: `Appointment is already ${appointment.status}` });
+    }
+
+    // Cannot complete before the appointment time starts
+    if (appointment.startAt > new Date()) {
+      return res.status(400).json({ message: 'Appointment has not started yet' });
+    }
+
+    // Update only if it is still confirmed (safe if two requests come together)
+    const updated = await Appointment.findOneAndUpdate(
+      { _id: appointment._id, status: 'confirmed' },
+      { $set: { status: 'completed' } },
+      { new: true }
+    );
+    if (!updated) {
+      return res.status(409).json({ message: 'Appointment status changed, please refresh' });
+    }
+
+    return res.json({
+      message: 'Appointment marked as completed',
+      appointment: {
+        id: updated._id,
+        date: updated.date,
+        startTime: updated.startTime,
+        endTime: updated.endTime,
+        mode: updated.mode,
+        status: updated.status,
+        paymentStatus: updated.paymentStatus,
+      },
+    });
+  } catch (error) {
+    console.error('markAppointmentCompleted error:', error);
+    return res.status(500).json({ message: 'Server error' });
+  }
+};
