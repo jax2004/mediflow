@@ -400,3 +400,95 @@ export const markAppointmentCompleted = async (req, res) => {
     return res.status(500).json({ message: 'Server error' });
   }
 };
+
+
+
+// PATCH /api/appointments/:id/cancel  (patient or doctor)
+export const cancelAppointment = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { cancelReason } = req.body ?? {};
+
+    // Check id format first (blocks bad input)
+    if (typeof id !== 'string' || !OBJECT_ID_RE.test(id)) {
+      return res.status(400).json({ message: 'Valid appointment id required' });
+    }
+
+    // Reason is optional, but if given it must be a short string
+    let reason;
+    if (cancelReason !== undefined) {
+      if (typeof cancelReason !== 'string' || cancelReason.trim().length > 200) {
+        return res
+          .status(400)
+          .json({ message: 'cancelReason must be a string up to 200 characters' });
+      }
+      reason = cancelReason.trim();
+    }
+
+    // Build a filter so a user can only touch their own appointment
+    const filter = { _id: id };
+    if (req.user.role === 'patient') {
+      filter.patient = req.user._id;
+    } else {
+      // Doctor: get the profile from the logged-in user, never from the request
+      const doctor = await Doctor.findOne({ user: req.user._id }).select('_id');
+      if (!doctor) {
+        return res.status(404).json({ message: 'Doctor profile not found' });
+      }
+      filter.doctor = doctor._id;
+    }
+
+    // Not found or not theirs: same 404 (no info leak)
+    const appointment = await Appointment.findOne(filter);
+    if (!appointment) {
+      return res.status(404).json({ message: 'Appointment not found' });
+    }
+
+    // Only a confirmed appointment can be cancelled
+    if (appointment.status !== 'confirmed') {
+      return res
+        .status(409)
+        .json({ message: `Appointment is already ${appointment.status}` });
+    }
+
+    // Cannot cancel after the appointment time has started
+    if (appointment.startAt <= new Date()) {
+      return res.status(400).json({ message: 'Appointment has already started' });
+    }
+
+    // Update only if it is still confirmed (safe if two requests come together)
+    const updated = await Appointment.findOneAndUpdate(
+      { _id: appointment._id, status: 'confirmed' },
+      {
+        $set: {
+          status: 'cancelled',
+          cancelledBy: req.user._id,
+          cancelReason: reason,
+          cancelledAt: new Date(),
+        },
+      },
+      { new: true }
+    );
+    if (!updated) {
+      return res.status(409).json({ message: 'Appointment status changed, please refresh' });
+    }
+
+    return res.json({
+      message: 'Appointment cancelled',
+      appointment: {
+        id: updated._id,
+        date: updated.date,
+        startTime: updated.startTime,
+        endTime: updated.endTime,
+        mode: updated.mode,
+        status: updated.status,
+        paymentStatus: updated.paymentStatus,
+        cancelReason: updated.cancelReason,
+        cancelledAt: updated.cancelledAt,
+      },
+    });
+  } catch (error) {
+    console.error('cancelAppointment error:', error);
+    return res.status(500).json({ message: 'Server error' });
+  }
+};
