@@ -269,3 +269,70 @@ export const getMyAppointments = async (req, res) => {
     return res.status(500).json({ message: 'Server error' });
   }
 };
+
+
+// GET /api/appointments/doctor?type=upcoming|past|all&date=&page=&limit=  (doctor only)
+export const getDoctorAppointments = async (req, res) => {
+  try {
+    const { type = 'upcoming', date, page, limit } = req.query;
+
+    if (typeof type !== 'string' || !['upcoming', 'past', 'all'].includes(type)) {
+      return res.status(400).json({ message: 'type must be upcoming, past or all' });
+    }
+    if (date !== undefined && !isValidDateString(date)) {
+      return res.status(400).json({ message: 'date must be in YYYY-MM-DD format' });
+    }
+
+    // doctor profile logged-in user se, id kabhi request se nahi
+    const doctor = await Doctor.findOne({ user: req.user._id }).select('_id');
+    if (!doctor) {
+      return res.status(404).json({ message: 'Doctor profile not found' });
+    }
+
+    const now = new Date();
+    const filter = { doctor: doctor._id };
+    let sort = { startAt: -1 };
+
+    if (type === 'upcoming') {
+      filter.status = 'confirmed';
+      filter.endAt = { $gt: now };
+      sort = { startAt: 1 };
+    } else if (type === 'past') {
+      filter.$or = [{ status: { $ne: 'confirmed' } }, { endAt: { $lte: now } }];
+    }
+    if (date !== undefined) filter.date = date;
+
+    const pageNum = Math.max(parseInt(page, 10) || 1, 1);
+    const limitNum = Math.min(Math.max(parseInt(limit, 10) || 10, 1), 50);
+
+    const total = await Appointment.countDocuments(filter);
+    const items = await Appointment.find(filter)
+      .sort(sort)
+      .skip((pageNum - 1) * limitNum)
+      .limit(limitNum)
+      .populate('patient', 'name phone');
+
+    const appointments = items.map((a) => ({
+      id: a._id,
+      patient: {
+        id: a.patient?._id,
+        name: a.patient?.name,
+        phone: a.patient?.phone,
+      },
+      date: a.date,
+      startTime: a.startTime,
+      endTime: a.endTime,
+      startAt: a.startAt,
+      endAt: a.endAt,
+      mode: a.mode,
+      fees: a.fees,
+      status: a.status,
+      paymentStatus: a.paymentStatus,
+    }));
+
+    return res.json({ type, total, page: pageNum, limit: limitNum, appointments });
+  } catch (error) {
+    console.error('getDoctorAppointments error:', error);
+    return res.status(500).json({ message: 'Server error' });
+  }
+};
