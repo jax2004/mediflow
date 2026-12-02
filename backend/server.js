@@ -8,6 +8,7 @@ import adminRoutes from './routes/adminRoutes.js';
 import './models/Appointment.js';
 import './models/SlotLock.js';
 import appointmentRoutes from './routes/appointmentRoutes.js';
+import prescriptionRoutes from './routes/prescriptionRoutes.js';
 dotenv.config();
 
 const app = express();
@@ -17,7 +18,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/doctors', doctorRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/appointments', appointmentRoutes);
-
+app.use('/api/prescriptions', prescriptionRoutes);
 
 
 app.get('/api/health', (req, res) => {
