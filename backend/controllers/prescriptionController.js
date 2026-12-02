@@ -108,3 +108,102 @@ export const saveDraftPrescription = async (req, res) => {
     return res.status(500).json({ message: 'Server error' });
   }
 };
+
+// Shared checks for preview and issue:
+// valid id, doctor profile exists, appointment belongs to this doctor.
+// Returns { doctor, appointment } or { status, message } on error.
+const loadOwnAppointment = async (req) => {
+  const { appointmentId } = req.params;
+  if (typeof appointmentId !== 'string' || !OBJECT_ID_RE.test(appointmentId)) {
+    return { status: 400, message: 'Invalid appointment id' };
+  }
+
+  // Doctor profile always comes from the logged-in user
+  const doctor = await Doctor.findOne({ user: req.user._id });
+  if (!doctor) {
+    return { status: 404, message: 'Doctor profile not found' };
+  }
+
+  // Only this doctor's own appointment (others get 404, no info leak)
+  const appointment = await Appointment.findOne({ _id: appointmentId, doctor: doctor._id })
+    .populate('patient', 'name');
+  if (!appointment) {
+    return { status: 404, message: 'Appointment not found' };
+  }
+
+  return { doctor, appointment };
+};
+
+// GET /api/prescriptions/appointment/:appointmentId  (doctor only)
+// Preview the prescription (draft or issued) with basic appointment info
+export const getPrescriptionPreview = async (req, res) => {
+  try {
+    const result = await loadOwnAppointment(req);
+    if (result.status) {
+      return res.status(result.status).json({ message: result.message });
+    }
+    const { doctor, appointment } = result;
+
+    const prescription = await Prescription.findOne({
+      appointment: appointment._id,
+      doctor: doctor._id,
+    });
+    if (!prescription) {
+      return res.status(404).json({ message: 'No prescription yet' });
+    }
+
+    // Small info block, useful later for the PDF
+    return res.status(200).json({
+      prescription,
+      appointment: {
+        _id: appointment._id,
+        date: appointment.date,
+        startTime: appointment.startTime,
+        endTime: appointment.endTime,
+        mode: appointment.mode,
+        status: appointment.status,
+      },
+      patient: { name: appointment.patient?.name ?? '' },
+      doctor: { name: req.user.name, specialization: doctor.specialization },
+    });
+  } catch (err) {
+    console.error('getPrescriptionPreview error:', err);
+    return res.status(500).json({ message: 'Server error' });
+  }
+};
+
+// POST /api/prescriptions/appointment/:appointmentId/issue  (doctor only)
+// Change draft -> issued. After this, editing is blocked.
+export const issuePrescription = async (req, res) => {
+  try {
+    const result = await loadOwnAppointment(req);
+    if (result.status) {
+      return res.status(result.status).json({ message: result.message });
+    }
+    const { doctor, appointment } = result;
+
+    // Atomic: only a draft can become issued (safe if two requests come together)
+    const prescription = await Prescription.findOneAndUpdate(
+      { appointment: appointment._id, doctor: doctor._id, status: 'draft' },
+      { $set: { status: 'issued', issuedAt: new Date() } },
+      { returnDocument: 'after' }
+    );
+
+    if (!prescription) {
+      // Find out why: no prescription, or already issued
+      const existing = await Prescription.findOne({
+        appointment: appointment._id,
+        doctor: doctor._id,
+      });
+      if (!existing) {
+        return res.status(404).json({ message: 'No prescription yet' });
+      }
+      return res.status(409).json({ message: 'Prescription already issued' });
+    }
+
+    return res.status(200).json({ message: 'Prescription issued', prescription });
+  } catch (err) {
+    console.error('issuePrescription error:', err);
+    return res.status(500).json({ message: 'Server error' });
+  }
+};
