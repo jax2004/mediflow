@@ -207,3 +207,126 @@ export const issuePrescription = async (req, res) => {
     return res.status(500).json({ message: 'Server error' });
   }
 };
+
+// Populate options: doctor's specialization + doctor's name (name lives on User)
+const DOCTOR_POPULATE = {
+  path: 'doctor',
+  select: 'specialization user',
+  populate: { path: 'user', select: 'name' },
+};
+
+// GET /api/prescriptions/my/appointment/:appointmentId  (patient only)
+// Patient sees an ISSUED prescription of their own completed appointment
+export const getMyPrescriptionByAppointment = async (req, res) => {
+  try {
+    const { appointmentId } = req.params;
+    if (typeof appointmentId !== 'string' || !OBJECT_ID_RE.test(appointmentId)) {
+      return res.status(400).json({ message: 'Invalid appointment id' });
+    }
+
+    // Only the logged-in patient's own appointment (others get 404)
+    const appointment = await Appointment.findOne({
+      _id: appointmentId,
+      patient: req.user._id,
+    }).populate(DOCTOR_POPULATE);
+    if (!appointment) {
+      return res.status(404).json({ message: 'Appointment not found' });
+    }
+
+    // Not completed -> nothing to show (same message, no extra info)
+    if (appointment.status !== 'completed') {
+      return res.status(404).json({ message: 'No prescription yet' });
+    }
+
+    // Draft is hidden from the patient, only issued is shown
+    const prescription = await Prescription.findOne({
+      appointment: appointment._id,
+      patient: req.user._id,
+      status: 'issued',
+    });
+    if (!prescription) {
+      return res.status(404).json({ message: 'No prescription yet' });
+    }
+
+    return res.status(200).json({
+      prescription: {
+        _id: prescription._id,
+        medicines: prescription.medicines,
+        status: prescription.status,
+        issuedAt: prescription.issuedAt,
+        version: prescription.version,
+      },
+      appointment: {
+        _id: appointment._id,
+        date: appointment.date,
+        startTime: appointment.startTime,
+        endTime: appointment.endTime,
+        mode: appointment.mode,
+      },
+      doctor: {
+        name: appointment.doctor?.user?.name ?? '',
+        specialization: appointment.doctor?.specialization ?? '',
+      },
+      patient: { name: req.user.name },
+    });
+  } catch (err) {
+    console.error('getMyPrescriptionByAppointment error:', err);
+    return res.status(500).json({ message: 'Server error' });
+  }
+};
+
+// GET /api/prescriptions/my?page=&limit=  (patient only)
+// List of the patient's own issued prescriptions, newest first
+export const getMyPrescriptions = async (req, res) => {
+  try {
+    // Safe page/limit: page min 1, limit 1 to 50 (default 10)
+    let page = parseInt(req.query.page, 10);
+    let limit = parseInt(req.query.limit, 10);
+    if (!Number.isInteger(page) || page < 1) page = 1;
+    if (!Number.isInteger(limit) || limit < 1) limit = 10;
+    if (limit > 50) limit = 50;
+
+    const filter = { patient: req.user._id, status: 'issued' };
+
+    const [items, total] = await Promise.all([
+      Prescription.find(filter)
+        .sort({ issuedAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .populate('appointment', 'date startTime endTime mode')
+        .populate(DOCTOR_POPULATE),
+      Prescription.countDocuments(filter),
+    ]);
+
+    // Send only what the patient needs
+    const prescriptions = items.map((p) => ({
+      _id: p._id,
+      medicines: p.medicines,
+      issuedAt: p.issuedAt,
+      version: p.version,
+      appointment: p.appointment
+        ? {
+            _id: p.appointment._id,
+            date: p.appointment.date,
+            startTime: p.appointment.startTime,
+            mode: p.appointment.mode,
+          }
+        : null,
+      doctor: {
+        name: p.doctor?.user?.name ?? '',
+        specialization: p.doctor?.specialization ?? '',
+      },
+    }));
+
+    return res.status(200).json({
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+      prescriptions,
+    });
+  } catch (err) {
+    console.error('getMyPrescriptions error:', err);
+    return res.status(500).json({ message: 'Server error' });
+  }
+};
