@@ -1,6 +1,7 @@
 import Doctor from '../models/Doctor.js';
 import Appointment from '../models/Appointment.js';
 import Prescription, { DOSAGES, TIMINGS } from '../models/Prescription.js';
+import { sendPrescriptionPdf } from '../utils/prescriptionPdf.js';
 
 const OBJECT_ID_RE = /^[a-f\d]{24}$/i; // 24-hex id check
 const MAX_MEDICINES = 10;
@@ -327,6 +328,85 @@ export const getMyPrescriptions = async (req, res) => {
     });
   } catch (err) {
     console.error('getMyPrescriptions error:', err);
+    return res.status(500).json({ message: 'Server error' });
+  }
+};
+
+// GET /api/prescriptions/my/appointment/:appointmentId/pdf  (patient only)
+// Download the PDF of an ISSUED prescription of the patient's own completed appointment
+export const downloadMyPrescriptionPdf = async (req, res) => {
+  try {
+    const { appointmentId } = req.params;
+    if (typeof appointmentId !== 'string' || !OBJECT_ID_RE.test(appointmentId)) {
+      return res.status(400).json({ message: 'Invalid appointment id' });
+    }
+
+    // Only the logged-in patient's own appointment (others get 404)
+    const appointment = await Appointment.findOne({
+      _id: appointmentId,
+      patient: req.user._id,
+    }).populate(DOCTOR_POPULATE);
+    if (!appointment) {
+      return res.status(404).json({ message: 'Appointment not found' });
+    }
+    if (appointment.status !== 'completed') {
+      return res.status(404).json({ message: 'No prescription yet' });
+    }
+
+    // Draft is hidden from the patient, only issued
+    const prescription = await Prescription.findOne({
+      appointment: appointment._id,
+      patient: req.user._id,
+      status: 'issued',
+    });
+    if (!prescription) {
+      return res.status(404).json({ message: 'No prescription yet' });
+    }
+
+    return sendPrescriptionPdf(res, {
+      prescription,
+      appointment,
+      doctor: {
+        name: appointment.doctor?.user?.name ?? '',
+        specialization: appointment.doctor?.specialization ?? '',
+      },
+      patient: { name: req.user.name },
+    });
+  } catch (err) {
+    console.error('downloadMyPrescriptionPdf error:', err);
+    if (res.headersSent) return res.end();
+    return res.status(500).json({ message: 'Server error' });
+  }
+};
+
+// GET /api/prescriptions/appointment/:appointmentId/pdf  (doctor only)
+// Download the PDF of an ISSUED prescription (draft gets 404)
+export const downloadPrescriptionPdf = async (req, res) => {
+  try {
+    const result = await loadOwnAppointment(req);
+    if (result.status) {
+      return res.status(result.status).json({ message: result.message });
+    }
+    const { doctor, appointment } = result;
+
+    const prescription = await Prescription.findOne({
+      appointment: appointment._id,
+      doctor: doctor._id,
+      status: 'issued',
+    });
+    if (!prescription) {
+      return res.status(404).json({ message: 'No prescription yet' });
+    }
+
+    return sendPrescriptionPdf(res, {
+      prescription,
+      appointment,
+      doctor: { name: req.user.name, specialization: doctor.specialization },
+      patient: { name: appointment.patient?.name ?? '' },
+    });
+  } catch (err) {
+    console.error('downloadPrescriptionPdf error:', err);
+    if (res.headersSent) return res.end();
     return res.status(500).json({ message: 'Server error' });
   }
 };
