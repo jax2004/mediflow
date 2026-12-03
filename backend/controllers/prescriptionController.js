@@ -2,6 +2,7 @@ import Doctor from '../models/Doctor.js';
 import Appointment from '../models/Appointment.js';
 import Prescription, { DOSAGES, TIMINGS } from '../models/Prescription.js';
 import { sendPrescriptionPdf } from '../utils/prescriptionPdf.js';
+import { buildMedicineLinks } from '../utils/medicineLinks.js';
 
 const OBJECT_ID_RE = /^[a-f\d]{24}$/i; // 24-hex id check
 const MAX_MEDICINES = 10;
@@ -252,7 +253,14 @@ export const getMyPrescriptionByAppointment = async (req, res) => {
     return res.status(200).json({
       prescription: {
         _id: prescription._id,
-        medicines: prescription.medicines,
+        medicines: prescription.medicines.map((m) => ({
+          name: m.name,
+          dosage: m.dosage,
+          timing: m.timing,
+          durationDays: m.durationDays,
+          note: m.note,
+          links: buildMedicineLinks(m.name),
+        })),
         status: prescription.status,
         issuedAt: prescription.issuedAt,
         version: prescription.version,
