@@ -1,9 +1,15 @@
+import crypto from 'crypto';
+import mongoose from 'mongoose';
 import Razorpay from 'razorpay';
 import Doctor from '../models/Doctor.js';
 import SlotLock from '../models/SlotLock.js';
 import Payment from '../models/Payment.js';
+import Appointment from '../models/Appointment.js';
 
 const OBJECT_ID_RE = /^[a-f\d]{24}$/i;
+const ORDER_ID_RE = /^order_[A-Za-z0-9]+$/;
+const PAYMENT_ID_RE = /^pay_[A-Za-z0-9]+$/;
+const SIGNATURE_RE = /^[a-f\d]{64}$/i;
 
 // Create the client only when needed, because .env is loaded after imports run
 let razorpay;
@@ -110,6 +116,163 @@ export const createOrder = async (req, res) => {
     return sendOrder(res, 201, 'Order created', payment);
   } catch (error) {
     console.error('createOrder error:', error.message);
+    return res.status(500).json({ message: 'Server error' });
+  }
+};
+
+// Date to "HH:MM" in IST
+const hhmmIST = (d) =>
+  new Date(d.getTime() + 330 * 60 * 1000).toISOString().substring(11, 16);
+
+// Check that the values really came from Razorpay
+const isValidSignature = (orderId, paymentId, signature) => {
+  const expected = crypto
+    .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
+    .update(`${orderId}|${paymentId}`)
+    .digest('hex');
+  return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature.toLowerCase()));
+};
+
+const sendAppointment = (res, code, message, a) =>
+  res.status(code).json({
+    message,
+    appointment: {
+      id: a._id,
+      doctorId: a.doctor,
+      date: a.date,
+      startTime: a.startTime,
+      endTime: a.endTime,
+      startAt: a.startAt,
+      endAt: a.endAt,
+      mode: a.mode,
+      fees: a.fees,
+      status: a.status,
+      paymentStatus: a.paymentStatus,
+    },
+  });
+
+// POST /api/payments/verify  (patient only)
+export const verifyPayment = async (req, res) => {
+  try {
+    const {
+      orderId,
+      razorpay_payment_id: paymentId,
+      razorpay_signature: signature,
+    } = req.body ?? {};
+
+    if (typeof orderId !== 'string' || !ORDER_ID_RE.test(orderId)) {
+      return res.status(400).json({ message: 'Valid orderId is required' });
+    }
+    if (typeof paymentId !== 'string' || !PAYMENT_ID_RE.test(paymentId)) {
+      return res.status(400).json({ message: 'Valid razorpay_payment_id is required' });
+    }
+    if (typeof signature !== 'string' || !SIGNATURE_RE.test(signature)) {
+      return res.status(400).json({ message: 'Valid razorpay_signature is required' });
+    }
+
+    // Only the patient's own order
+    let payment = await Payment.findOne({ orderId, patient: req.user._id });
+    if (!payment) {
+      return res.status(404).json({ message: 'Order not found' });
+    }
+
+    // Use the orderId saved in our DB
+    if (!isValidSignature(payment.orderId, paymentId, signature)) {
+      return res.status(400).json({ message: 'Payment verification failed' });
+    }
+
+    if (payment.status === 'refunded') {
+      return res.status(409).json({ message: 'Payment is already refunded' });
+    }
+
+    // Mark paid and reserve one appointment id for this payment.
+    // Repeat requests reuse this id, so a second appointment cannot be made.
+    if (!payment.appointment) {
+      const claimed = await Payment.findOneAndUpdate(
+        { _id: payment._id, appointment: null },
+        {
+          $set: {
+            status: 'paid',
+            paymentId,
+            appointment: new mongoose.Types.ObjectId(),
+          },
+        },
+        { returnDocument: 'after' }
+      );
+      payment = claimed ?? (await Payment.findById(payment._id));
+    }
+
+    // Already booked for this payment
+    const done = await Appointment.findById(payment.appointment);
+    if (done) {
+      return sendAppointment(res, 200, 'Payment already verified', done);
+    }
+
+    // Money is received but booking is not possible. Refund comes in step 5-3.
+    const fail = async (reason) => {
+      await Payment.updateOne(
+        { _id: payment._id, appointment: payment.appointment },
+        { $set: { appointment: null } }
+      );
+      return res
+        .status(409)
+        .json({ message: `Payment received, but ${reason}. Refund is pending.` });
+    };
+
+    const lock = await SlotLock.findById(payment.lock);
+    if (!lock) return fail('the slot lock was not found');
+    if (lock.startAt <= new Date()) return fail('the slot time has passed');
+
+    const doctor = await Doctor.findById(lock.doctor);
+    if (!doctor || doctor.verificationStatus !== 'approved') {
+      return fail('the doctor is not available');
+    }
+
+    // Is another patient holding this slot right now?
+    const heldByOther = await SlotLock.exists({
+      doctor: lock.doctor,
+      startAt: lock.startAt,
+      patient: { $ne: lock.patient },
+      status: 'active',
+      expiresAt: { $gt: new Date() },
+    });
+    if (heldByOther) return fail('the slot is taken by another patient');
+
+    let appointment;
+    try {
+      appointment = await Appointment.create({
+        _id: payment.appointment,
+        patient: lock.patient,
+        doctor: lock.doctor,
+        date: lock.date,
+        startTime: hhmmIST(lock.startAt),
+        endTime: hhmmIST(lock.endAt),
+        startAt: lock.startAt,
+        endAt: lock.endAt,
+        mode: lock.mode,
+        fees: payment.amount / 100, // the amount actually paid
+        paymentStatus: 'paid',
+      });
+    } catch (err) {
+      if (err.code !== 11000) throw err;
+      // Same payment may have booked it a moment ago
+      const same = await Appointment.findById(payment.appointment);
+      if (same) return sendAppointment(res, 200, 'Payment already verified', same);
+      return fail('the slot is already booked');
+    }
+
+    lock.status = 'booked';
+    await lock.save();
+
+    // Release this patient's other lock on the same slot, if any
+    await SlotLock.updateMany(
+      { doctor: lock.doctor, startAt: lock.startAt, status: 'active' },
+      { $set: { status: 'released' } }
+    );
+
+    return sendAppointment(res, 201, 'Payment verified, appointment confirmed', appointment);
+  } catch (error) {
+    console.error('verifyPayment error:', error.message);
     return res.status(500).json({ message: 'Server error' });
   }
 };

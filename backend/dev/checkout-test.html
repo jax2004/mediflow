@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>MediFlow Checkout Test</title>
+</head>
+<body>
+  <h3>Razorpay test checkout</h3>
+  <p><input id="keyId" placeholder="keyId (rzp_test_...)" size="40"></p>
+  <p><input id="orderId" placeholder="orderId (order_...)" size="40"></p>
+  <button id="pay">Pay</button>
+  <pre id="out"></pre>
+
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <script>
+    const out = document.getElementById('out');
+    const value = (id) => document.getElementById(id).value.trim();
+
+    document.getElementById('pay').onclick = () => {
+      const orderId = value('orderId');
+      const rzp = new Razorpay({
+        key: value('keyId'),
+        order_id: orderId,
+        name: 'MediFlow',
+        description: 'Appointment fee (test)',
+        // Show the body to paste in Postman
+        handler: (r) => {
+          out.textContent = JSON.stringify({
+            orderId: orderId,
+            razorpay_payment_id: r.razorpay_payment_id,
+            razorpay_signature: r.razorpay_signature
+          }, null, 2);
+        }
+      });
+      rzp.on('payment.failed', (r) => {
+        out.textContent = 'Failed: ' + r.error.description;
+      });
+      rzp.open();
+    };
+  </script>
+</body>
+</html>
