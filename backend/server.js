@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'url';
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
@@ -22,6 +23,12 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/appointments', appointmentRoutes);
 app.use('/api/prescriptions', prescriptionRoutes);
 app.use('/api/payments', paymentRoutes);
+
+// Test page for Razorpay checkout, not for production
+if (process.env.NODE_ENV !== 'production') {
+  const testPage = fileURLToPath(new URL('./dev/checkout-test.html', import.meta.url));
+  app.get('/test-checkout', (req, res) => res.sendFile(testPage));
+}
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', app: 'MediFlow API' });
