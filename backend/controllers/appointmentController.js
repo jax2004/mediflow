@@ -1,6 +1,8 @@
 import Doctor from '../models/Doctor.js';
 import SlotLock from '../models/SlotLock.js';
 import Appointment from '../models/Appointment.js';
+import Payment from '../models/Payment.js';
+import { refundPayment } from '../utils/refundUtils.js';
 import {
   generateSlots, isValidDateString, todayIST, addDaysToDateString, MAX_ADVANCE_DAYS,
 } from '../utils/slotUtils.js';
@@ -385,8 +387,37 @@ export const cancelAppointment = async (req, res) => {
       return res.status(409).json({ message: 'Appointment status changed, please refresh' });
     }
 
+    // Refund rule: doctor cancels = full refund.
+    // Patient cancels 24 hours or more before the start = full refund.
+    let refund = 'not_applicable';
+    if (updated.paymentStatus === 'paid') {
+      const early = updated.startAt - new Date() >= 24 * 60 * 60 * 1000;
+      if (req.user.role === 'doctor' || early) {
+        refund = 'pending';
+        try {
+          const payment = await Payment.findOneAndUpdate(
+            { appointment: updated._id, status: 'paid' },
+            {
+              $set: {
+                status: 'refund_pending',
+                refundReason: `cancelled by ${req.user.role}`,
+              },
+            },
+            { returnDocument: 'after' }
+          );
+          if (payment) refund = await refundPayment(payment._id);
+        } catch (err) {
+          // The appointment stays cancelled even if the refund step fails
+          console.error('cancel refund error:', err.message);
+        }
+      } else {
+        refund = 'not_eligible';
+      }
+    }
+
     return res.json({
       message: 'Appointment cancelled',
+      refund,
       appointment: {
         id: updated._id,
         date: updated.date,
@@ -394,7 +425,7 @@ export const cancelAppointment = async (req, res) => {
         endTime: updated.endTime,
         mode: updated.mode,
         status: updated.status,
-        paymentStatus: updated.paymentStatus,
+        paymentStatus: refund === 'refunded' ? 'refunded' : updated.paymentStatus,
         cancelReason: updated.cancelReason,
         cancelledAt: updated.cancelledAt,
       },

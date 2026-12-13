@@ -1,27 +1,15 @@
 import crypto from 'crypto';
 import mongoose from 'mongoose';
-import Razorpay from 'razorpay';
 import Doctor from '../models/Doctor.js';
 import SlotLock from '../models/SlotLock.js';
 import Payment from '../models/Payment.js';
 import Appointment from '../models/Appointment.js';
+import { getRazorpay, refundPayment } from '../utils/refundUtils.js';
 
 const OBJECT_ID_RE = /^[a-f\d]{24}$/i;
 const ORDER_ID_RE = /^order_[A-Za-z0-9]+$/;
 const PAYMENT_ID_RE = /^pay_[A-Za-z0-9]+$/;
 const SIGNATURE_RE = /^[a-f\d]{64}$/i;
-
-// Create the client only when needed, because .env is loaded after imports run
-let razorpay;
-const getRazorpay = () => {
-  if (!razorpay) {
-    razorpay = new Razorpay({
-      key_id: process.env.RAZORPAY_KEY_ID,
-      key_secret: process.env.RAZORPAY_KEY_SECRET,
-    });
-  }
-  return razorpay;
-};
 
 // Only safe fields go to the client. Key secret is never sent.
 const sendOrder = (res, code, message, payment) =>
@@ -151,6 +139,16 @@ const sendAppointment = (res, code, message, a) =>
     },
   });
 
+// Reply for a payment that could not be booked
+const sendRefundStatus = (res, result, reason) =>
+  res.status(409).json({
+    message:
+      result === 'refunded'
+        ? `Booking not possible: ${reason}. Your payment has been refunded.`
+        : `Booking not possible: ${reason}. Refund is pending.`,
+    refund: result,
+  });
+
 // POST /api/payments/verify  (patient only)
 export const verifyPayment = async (req, res) => {
   try {
@@ -184,12 +182,17 @@ export const verifyPayment = async (req, res) => {
     if (payment.status === 'refunded') {
       return res.status(409).json({ message: 'Payment is already refunded' });
     }
+    // An earlier refund did not finish, so try again
+    if (payment.status === 'refund_pending') {
+      const result = await refundPayment(payment._id);
+      return sendRefundStatus(res, result, payment.refundReason ?? 'booking was cancelled');
+    }
 
     // Mark paid and reserve one appointment id for this payment.
     // Repeat requests reuse this id, so a second appointment cannot be made.
     if (!payment.appointment) {
       const claimed = await Payment.findOneAndUpdate(
-        { _id: payment._id, appointment: null },
+        { _id: payment._id, appointment: null, status: { $in: ['created', 'paid'] } },
         {
           $set: {
             status: 'paid',
@@ -200,6 +203,9 @@ export const verifyPayment = async (req, res) => {
         { returnDocument: 'after' }
       );
       payment = claimed ?? (await Payment.findById(payment._id));
+      if (!payment.appointment) {
+        return res.status(409).json({ message: `Payment is ${payment.status}` });
+      }
     }
 
     // Already booked for this payment
@@ -208,15 +214,14 @@ export const verifyPayment = async (req, res) => {
       return sendAppointment(res, 200, 'Payment already verified', done);
     }
 
-    // Money is received but booking is not possible. Refund comes in step 5-3.
+    // Money is received but booking is not possible, so refund it
     const fail = async (reason) => {
       await Payment.updateOne(
         { _id: payment._id, appointment: payment.appointment },
-        { $set: { appointment: null } }
+        { $set: { appointment: null, status: 'refund_pending', refundReason: reason } }
       );
-      return res
-        .status(409)
-        .json({ message: `Payment received, but ${reason}. Refund is pending.` });
+      const result = await refundPayment(payment._id);
+      return sendRefundStatus(res, result, reason);
     };
 
     const lock = await SlotLock.findById(payment.lock);
@@ -273,6 +278,21 @@ export const verifyPayment = async (req, res) => {
     return sendAppointment(res, 201, 'Payment verified, appointment confirmed', appointment);
   } catch (error) {
     console.error('verifyPayment error:', error.message);
+    return res.status(500).json({ message: 'Server error' });
+  }
+};
+
+// POST /api/payments/retry-refunds  (admin only)
+export const retryRefunds = async (req, res) => {
+  try {
+    const pending = await Payment.find({ status: 'refund_pending' }).select('_id').limit(20);
+    let refunded = 0;
+    for (const p of pending) {
+      if ((await refundPayment(p._id)) === 'refunded') refunded += 1;
+    }
+    return res.json({ total: pending.length, refunded, pending: pending.length - refunded });
+  } catch (error) {
+    console.error('retryRefunds error:', error.message);
     return res.status(500).json({ message: 'Server error' });
   }
 };
