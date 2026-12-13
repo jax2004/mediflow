@@ -13,10 +13,12 @@ const paymentSchema = new mongoose.Schema(
     receipt: { type: String, required: true },
     status: {
       type: String,
-      enum: ['created', 'paid', 'failed', 'refunded'],
+      enum: ['created', 'paid', 'failed', 'refund_pending', 'refunded'],
       default: 'created',
     },
     appointment: { type: mongoose.Schema.Types.ObjectId, ref: 'Appointment', default: null },
+    refundId: { type: String, default: null },
+    refundReason: { type: String, default: null },
   },
   { timestamps: true }
 );
