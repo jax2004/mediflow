@@ -12,9 +12,13 @@ import appointmentRoutes from './routes/appointmentRoutes.js';
 import prescriptionRoutes from './routes/prescriptionRoutes.js';
 import './models/Payment.js';
 import paymentRoutes from './routes/paymentRoutes.js';
+import { razorpayWebhook } from './controllers/webhookController.js';
 dotenv.config();
 
+
 const app = express();
+// Webhook needs the raw body, so it must come before express.json()
+app.post('/api/payments/webhook', express.raw({ type: 'application/json' }), razorpayWebhook);
 app.use(cors());
 app.use(express.json());
 app.use('/api/auth', authRoutes);
