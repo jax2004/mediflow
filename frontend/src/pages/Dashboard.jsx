@@ -8,9 +8,10 @@ export default function Dashboard() {
       <h2>Welcome, {user.name}</h2>
       <p className="muted">Role: {user.role} | {user.email}</p>
       {user.role === 'patient' && (
-        <p>
-          <Link className="btn" to="/doctors">Find a doctor</Link>{' '}
+        <p className="row">
+          <Link className="btn" to="/doctors">Find a doctor</Link>
           <Link className="btn btn-outline" to="/appointments">My appointments</Link>
+          <Link className="btn btn-outline" to="/prescriptions">My prescriptions</Link>
         </p>
       )}
     </div>

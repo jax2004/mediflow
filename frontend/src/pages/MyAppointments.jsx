@@ -159,7 +159,15 @@ export default function MyAppointments() {
                   {[clinic.name, clinic.address, clinic.city].filter(Boolean).join(', ')}
                 </p>
               )}
-
+                {a.status === 'completed' && (
+                <Link
+                  className="btn btn-outline"
+                  style={{ marginTop: 12 }}
+                  to={`/prescriptions/${a.id}`}
+                >
+                  View prescription
+                </Link>
+              )}
               {canCancel && confirmId !== a.id && (
                 <button
                   className="btn btn-outline"
