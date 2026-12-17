@@ -39,3 +39,26 @@ input, select, textarea {
 .hero { text-align: center; padding: 60px 0; }
 .row { display: flex; gap: 12px; flex-wrap: wrap; }
 .center-row { justify-content: center; margin-top: 20px; }
+/* ---- B3: doctors ---- */
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end; margin-bottom: 20px; }
+.filters label { font-size: 13px; color: #555; display: flex; flex-direction: column; gap: 4px; }
+.filters input, .filters select, .date-input { padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; }
+.cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.doc-card { display: block; text-decoration: none; color: inherit; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; transition: box-shadow .15s, transform .15s; }
+.doc-card:hover { box-shadow: 0 6px 18px rgba(14, 124, 134, .15); transform: translateY(-2px); }
+.doc-head { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; }
+.avatar { width: 48px; height: 48px; border-radius: 50%; background: var(--primary, #0e7c86); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 20px; flex-shrink: 0; }
+.doc-name { font-weight: 700; margin: 0; }
+.doc-spec { color: var(--primary, #0e7c86); font-size: 14px; margin: 2px 0 0; }
+.doc-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.chip { background: #e6f4f5; color: #0b5f67; border-radius: 999px; padding: 3px 10px; font-size: 12px; }
+.doc-fee { font-weight: 700; margin-top: 10px; }
+.pager { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 20px; }
+.detail-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+@media (min-width: 800px) { .detail-grid { grid-template-columns: 1fr 1.2fr; } }
+.slots-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; margin: 12px 0; }
+.slot-btn { padding: 9px 4px; border: 1px solid #cbd5e1; background: #fff; border-radius: 8px; cursor: pointer; font: inherit; }
+.slot-btn:hover { border-color: var(--primary, #0e7c86); }
+.slot-btn.active { background: var(--primary, #0e7c86); color: #fff; border-color: var(--primary, #0e7c86); }
+.mode-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.summary { background: #f0f9fa; border: 1px solid #cfe8ea; border-radius: 10px; padding: 12px; margin-top: 12px; }
