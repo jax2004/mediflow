@@ -9,6 +9,7 @@ import NotFound from './pages/NotFound';
 import Doctors from './pages/Doctors';
 import DoctorDetail from './pages/DoctorDetail';
 import Booking from './pages/Booking';
+import MyAppointments from './pages/MyAppointments';
 
 export default function App() {
   return (
@@ -28,6 +29,7 @@ export default function App() {
         {/* patient only */}
         <Route element={<ProtectedRoute roles={['patient']} />}>
           <Route path="/book" element={<Booking />} />
+          <Route path="/appointments" element={<MyAppointments />} />
         </Route>
 
         <Route path="*" element={<NotFound />} />

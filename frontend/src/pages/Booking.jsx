@@ -205,7 +205,7 @@ export default function Booking() {
           <div className="booking-row"><span className="muted">Mode</span><span>{result.mode}</span></div>
           <div className="booking-row"><span className="muted">Paid</span><span>₹{result.fees}</span></div>
           <p style={{ marginTop: 16 }}>
-            <Link className="btn" to="/dashboard">Go to dashboard</Link>
+            <Link className="btn" to="/appointments">My appointments</Link>
           </p>
         </div>
       </div>
