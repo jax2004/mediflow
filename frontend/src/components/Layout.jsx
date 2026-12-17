@@ -19,6 +19,7 @@ export default function Layout() {
         <div className="nav-links">
           {(!user || isPatient) && <Link to="/doctors">Doctors</Link>}
           {isPatient && <Link to="/appointments">My appointments</Link>}
+          {isPatient && <Link to="/prescriptions">Prescriptions</Link>}
           {user ? (
             <>
               <Link to="/dashboard">Dashboard</Link>
