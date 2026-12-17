@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 export default function Dashboard() {
@@ -6,6 +7,12 @@ export default function Dashboard() {
     <div className="card">
       <h2>Welcome, {user.name}</h2>
       <p className="muted">Role: {user.role} | {user.email}</p>
+      {user.role === 'patient' && (
+        <p>
+          <Link className="btn" to="/doctors">Find a doctor</Link>{' '}
+          <Link className="btn btn-outline" to="/appointments">My appointments</Link>
+        </p>
+      )}
     </div>
   );
 }

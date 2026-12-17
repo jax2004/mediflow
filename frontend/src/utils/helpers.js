@@ -32,3 +32,9 @@ export const scheduleSummary = (availability = []) =>
     .sort((a, b) => DAYS.indexOf(a.day) - DAYS.indexOf(b.day) || a.startTime.localeCompare(b.startTime))
     .map((a) => `${a.day} ${a.startTime}-${a.endTime}`)
     .join(' · ');
+
+    // "Dr." prefix for a plain name string (appointments list gives name only)
+export const drName = (name) => {
+  if (!name) return 'Doctor';
+  return /^dr\.?\s/i.test(name) ? name : `Dr. ${name}`;
+};

@@ -10,13 +10,18 @@ export default function Layout() {
     navigate('/login');
   };
 
+  const isPatient = user?.role === 'patient';
+
   return (
     <>
       <nav className="nav">
         <Link to="/" className="brand">MediFlow</Link>
         <div className="nav-links">
+          {(!user || isPatient) && <Link to="/doctors">Doctors</Link>}
+          {isPatient && <Link to="/appointments">My appointments</Link>}
           {user ? (
             <>
+              <Link to="/dashboard">Dashboard</Link>
               <span className="muted">{user.name} ({user.role})</span>
               <button className="btn btn-outline" onClick={handleLogout}>Logout</button>
             </>
