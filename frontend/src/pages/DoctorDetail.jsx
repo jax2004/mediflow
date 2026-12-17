@@ -68,10 +68,19 @@ export default function DoctorDetail() {
     if (e.target.value) setDate(e.target.value); // ignore cleared input
   };
 
-  // TEMP for B3: B4 will start the lock + payment from here
+  // go to the booking page (it locks the slot and takes payment)
   const onContinue = () => {
     if (!user) return navigate('/login');
-        setNotice('Slot selected. Payment step will be added next.');
+    navigate('/book', {
+      state: {
+        doctorId: id,
+        doctorLabel: doctorName(doctor),
+        fees: doctor.fees,
+        date,
+        slot,
+        mode,
+      },
+    });
   };
 
   if (docLoading) return <div className="container"><p className="muted center">Loading...</p></div>;

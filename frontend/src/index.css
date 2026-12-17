@@ -62,3 +62,15 @@ input, select, textarea {
 .slot-btn.active { background: var(--primary, #0e7c86); color: #fff; border-color: var(--primary, #0e7c86); }
 .mode-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
 .summary { background: #f0f9fa; border: 1px solid #cfe8ea; border-radius: 10px; padding: 12px; margin-top: 12px; }
+
+/* B4: booking */
+.booking { max-width: 520px; }
+.timer { font-size: 32px; font-weight: 700; text-align: center; margin: 8px 0 0; }
+.timer.low { color: #c62828; }
+.booking-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid #e5e7eb;
+}

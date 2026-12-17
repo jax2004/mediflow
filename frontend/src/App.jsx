@@ -8,6 +8,7 @@ import Dashboard from './pages/Dashboard';
 import NotFound from './pages/NotFound';
 import Doctors from './pages/Doctors';
 import DoctorDetail from './pages/DoctorDetail';
+import Booking from './pages/Booking';
 
 export default function App() {
   return (
@@ -22,6 +23,11 @@ export default function App() {
         {/* logged-in pages */}
         <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<Dashboard />} />
+        </Route>
+
+        {/* patient only */}
+        <Route element={<ProtectedRoute roles={['patient']} />}>
+          <Route path="/book" element={<Booking />} />
         </Route>
 
         <Route path="*" element={<NotFound />} />
