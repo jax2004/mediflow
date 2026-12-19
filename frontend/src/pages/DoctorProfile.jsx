@@ -17,6 +17,8 @@ const emptyForm = {
   clinicAddress: '',
   clinicCity: '',
   slotDurationMins: '15',
+registrationNumber: '',
+  councilName: '',
   availability: [],
 };
 
@@ -32,6 +34,8 @@ const toForm = (d) => ({
   clinicAddress: d.clinic?.address || '',
   clinicCity: d.clinic?.city || '',
   slotDurationMins: String(d.slotDurationMins ?? 15),
+  registrationNumber: d.registrationNumber || '',
+  councilName: d.councilName || '',
   availability: (d.availability || []).map((a) => ({
     day: a.day,
     startTime: a.startTime,
@@ -84,6 +88,8 @@ const toPayload = (f) => ({
     city: f.clinicCity.trim(),
   },
   slotDurationMins: Number(f.slotDurationMins),
+  registrationNumber: f.registrationNumber.trim(),
+  councilName: f.councilName.trim(),
   availability: f.availability,
 });
 
@@ -282,7 +288,33 @@ export default function DoctorProfile() {
           value={form.about}
           onChange={(e) => setField('about', e.target.value)}
         />
-
+        <h3>Registration</h3>
+        <div className="pf-grid">
+          <div>
+            <label htmlFor="pf-reg">Medical registration number</label>
+            <input
+              id="pf-reg"
+              type="text"
+              maxLength={30}
+              value={form.registrationNumber}
+              onChange={(e) => setField('registrationNumber', e.target.value)}
+            />
+          </div>
+          <div>
+            <label htmlFor="pf-council">Medical council name</label>
+            <input
+              id="pf-council"
+              type="text"
+              maxLength={100}
+              placeholder="e.g. West Bengal Medical Council"
+              value={form.councilName}
+              onChange={(e) => setField('councilName', e.target.value)}
+            />
+          </div>
+        </div>
+        <p className="muted" style={{ margin: '6px 0 0' }}>
+          The admin checks this number on the official NMC register before approval.
+        </p>
         <h3>Consultation</h3>
         <label>Modes *</label>
         <div className="checks">

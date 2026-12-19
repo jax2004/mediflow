@@ -21,6 +21,8 @@ const EDITABLE = [
   'consultationModes',
   'slotDurationMins',
   'availability',
+  'registrationNumber',
+  'councilName',
 ];
 
 const toMins = (t) => {
@@ -80,7 +82,15 @@ const buildUpdates = (body) => {
       return { error: 'clinic must be an object' };
     }
   }
-
+  // registration fields: trim, length check, empty value means "remove"
+  // (empty string must not be saved, it would break the sparse unique index)
+  for (const [key, max] of [['registrationNumber', 30], ['councilName', 100]]) {
+    if (updates[key] === undefined) continue;
+    if (typeof updates[key] !== 'string') return { error: `${key} must be a string` };
+    const v = updates[key].trim();
+    if (v.length > max) return { error: `${key} can be at most ${max} characters` };
+    updates[key] = v === '' ? undefined : key === 'registrationNumber' ? v.toUpperCase() : v;
+  }
   return { updates };
 };
 
@@ -93,7 +103,12 @@ const applyClinic = (doctor, clinic) => {
 
 const handleError = (res, err) => {
   if (err.code === 11000) {
+      if (err.code === 11000) {
+    if (err.keyPattern?.registrationNumber) {
+      return res.status(409).json({ message: 'This registration number is already in use' });
+    }
     return res.status(409).json({ message: 'Doctor profile already exists' });
+  }
   }
   if (err.name === 'ValidationError') {
     const message = Object.values(err.errors).map((e) => e.message).join(', ');
@@ -218,7 +233,7 @@ export const searchDoctors = async (req, res) => {
       .skip((pageNum - 1) * limitNum)
       .limit(limitNum)
       .populate('user', 'name')
-      .select('-rejectionReason -__v');
+      .select('-rejectionReason -registrationNumber -councilName -__v');
 
     res.json({ total, page: pageNum, limit: limitNum, doctors });
   } catch (err) {
@@ -236,7 +251,7 @@ export const getDoctorById = async (req, res) => {
 
     const doctor = await Doctor.findOne({ _id: id, verificationStatus: 'approved' })
       .populate('user', 'name')
-      .select('-rejectionReason -__v');
+      .select('-rejectionReason -registrationNumber -councilName -__v');
 
     if (!doctor) {
       return res.status(404).json({ message: 'Doctor not found' });

@@ -42,6 +42,10 @@ const doctorSchema = new mongoose.Schema(
       default: 'pending',
     },
     rejectionReason: { type: String, trim: true },
+        // registration details (verified manually by admin on the NMC register)
+    // sparse: old doctors have no number, so many documents may lack this field
+    registrationNumber: { type: String, trim: true, maxlength: 30, unique: true, sparse: true },
+    councilName: { type: String, trim: true, maxlength: 100 },
 
     // reviews se update hoga (Feature 5)
     rating: {
