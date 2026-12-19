@@ -18,7 +18,12 @@ const refundText = (refund) => {
   if (refund === 'not_applicable') return '';
   return 'Your refund is pending.';
 };
-
+const paymentLabel = (a) => {
+  if (a.status !== 'cancelled') return `Payment: ${a.paymentStatus}`;
+  if (a.paymentStatus === 'refunded') return 'Refund: refunded';
+  if (a.paymentStatus === 'paid') return 'Refund: not eligible (cancelled less than 24 hours before)';
+  return null;
+};
 export default function MyAppointments() {
   const [tab, setTab] = useState('upcoming');
   const [page, setPage] = useState(1);
@@ -152,8 +157,8 @@ export default function MyAppointments() {
               </p>
               <p className="muted" style={{ margin: 0 }}>
                 Fees ₹{a.fees}
-                {a.status !== 'cancelled' && ` · Payment: ${a.paymentStatus}`}
-              </p>
+                {paymentLabel(a) && ` · ${paymentLabel(a)}`}
+             </p>
               {a.mode === 'offline' && (clinic.name || clinic.address || clinic.city) && (
                 <p className="muted" style={{ margin: '4px 0 0' }}>
                   {[clinic.name, clinic.address, clinic.city].filter(Boolean).join(', ')}
