@@ -4,7 +4,7 @@ import { protect, authorize } from '../middleware/authMiddleware.js';
 
 const router = Router();
 
-// is file ke saare routes sirf admin ke liye
+// all routes in this file are for admin only
 router.use(protect, authorize('admin'));
 
 router.get('/doctors', listDoctors);

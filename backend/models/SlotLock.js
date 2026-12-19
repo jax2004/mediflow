@@ -13,13 +13,12 @@ const slotLockSchema = new mongoose.Schema(
       enum: ['active', 'expired', 'released', 'booked'],
       default: 'active',
     },
-    expiresAt: { type: Date, required: true }, // lock banne ke 5 min baad
+    expiresAt: { type: Date, required: true }, // 5 minutes after the lock is created
   },
   { timestamps: true }
 );
-
-// Double-booking ka asli guard: ek doctor + ek startAt par sirf EK active lock.
-// Do patients ek saath lock maangein to DB ek ko E11000 de dega (4C mein 409 banega).
+// The real double-booking guard: only ONE active lock per doctor + startAt.
+//Two patients asking for the same lock would give 409
 slotLockSchema.index(
   { doctor: 1, startAt: 1 },
   { unique: true, partialFilterExpression: { status: 'active' } }

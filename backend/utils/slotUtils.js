@@ -45,7 +45,7 @@ export const generateSlots = ({ availability, slotDurationMins }, dateStr) => {
   const slots = [];
   for (const r of ranges) {
     const end = toMinutes(r.endTime);
-    // slot poora range ke andar fit hona chahiye, buffer nahi
+    // the slot must fit fully inside the range, no buffer
     for (let s = toMinutes(r.startTime); s + slotDurationMins <= end; s += slotDurationMins) {
       if (isToday && s <= nowMin) continue; // guzra hua slot hatao
       slots.push({

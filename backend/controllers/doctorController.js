@@ -10,8 +10,8 @@ const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const MODES = ['online', 'offline'];
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-// doctor sirf ye fields khud badal sakta hai.
-// verificationStatus, rejectionReason, rating, user kabhi body se nahi lenge.
+// a doctor can edit only these fields.
+// verificationStatus, rejectionReason, rating and user are never taken from the body.
 const EDITABLE = [
   'specialization',
   'qualification',
@@ -48,7 +48,7 @@ const validateAvailability = (availability) => {
     (byDay[day] ||= []).push([toMins(startTime), toMins(endTime)]);
   }
 
-  // same din ke time ranges overlap nahi hone chahiye
+// time ranges on the same day must not overlap
   for (const [day, ranges] of Object.entries(byDay)) {
     ranges.sort((a, b) => a[0] - b[0]);
     for (let i = 1; i < ranges.length; i++) {
@@ -58,7 +58,7 @@ const validateAvailability = (availability) => {
   return null;
 };
 
-// body se allowed fields nikalta hai aur validate karta hai
+// picks the allowed fields from the body and validates them
 const buildUpdates = (body) => {
   const updates = {};
   for (const key of EDITABLE) {
@@ -156,7 +156,7 @@ export const updateMyProfile = async (req, res) => {
     doctor.set(updates);
     applyClinic(doctor, req.body?.clinic);
 
-    // rejected doctor profile sudhaar kar dobara review ke liye bhej sakta hai
+    	// a rejected doctor can fix the profile and send it for review again
     if (doctor.verificationStatus === 'rejected') {
       doctor.verificationStatus = 'pending';
       doctor.rejectionReason = undefined;
@@ -185,11 +185,11 @@ export const getMyProfile = async (req, res) => {
   }
 };
 
-// regex special characters escape (user input se regex injection rokne ke liye)
+// regex special characters escape (prevents regex injection)
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // GET /api/doctors?specialization=&city=&mode=&maxFees=&page=&limit=
-// sirf approved doctors
+// approved doctors only
 export const searchDoctors = async (req, res) => {
   try {
     const { specialization, city, mode, maxFees, page, limit } = req.query;
@@ -241,7 +241,7 @@ export const searchDoctors = async (req, res) => {
   }
 };
 
-// GET /api/doctors/:id (sirf approved)
+// GET /api/doctors/:id (approved only)
 export const getDoctorById = async (req, res) => {
   try {
     const { id } = req.params;
@@ -266,7 +266,7 @@ export const getDoctorById = async (req, res) => {
 
 
 
-// GET /api/doctors/:id/slots?date=YYYY-MM-DD (public, sirf approved doctor)
+// GET /api/doctors/:id/slots?date=YYYY-MM-DD (public, approved doctors only)
 export const getDoctorSlots = async (req, res) => {
   try {
     const { id } = req.params;

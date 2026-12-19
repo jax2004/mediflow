@@ -30,8 +30,8 @@ const appointmentSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Ek doctor ke ek slot par sirf ek confirmed appointment.
-// Cancel ya reschedule hote hi status badalta hai, to slot dobara free ho jata hai.
+// Only one confirmed appointment per doctor per slot.
+// when an appointment is cancelled or rescheduled, the status changes, so the slot becomes free again.
 appointmentSchema.index(
   { doctor: 1, startAt: 1 },
   { unique: true, partialFilterExpression: { status: 'confirmed' } }
