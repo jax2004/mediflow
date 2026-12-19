@@ -196,6 +196,7 @@ export default function DoctorAppointments() {
           const started = new Date(a.startAt) <= new Date();
           const canComplete = a.status === 'confirmed' && started;
           const canCancel = a.status === 'confirmed' && !started;
+          const canPrescribe = a.status === 'completed';
           const busy = busyId === a.id;
 
           return (
@@ -230,7 +231,15 @@ export default function DoctorAppointments() {
                   {busy ? 'Saving...' : 'Mark completed'}
                 </button>
               )}
-
+              {canPrescribe && (
+                <Link
+                  className="btn"
+                  style={{ marginTop: 12 }}
+                  to={`/doctor/prescription/${a.id}`}
+                >
+                  Write / view prescription
+                </Link>
+              )}
               {canCancel && confirmId !== a.id && (
                 <button
                   className="btn btn-outline"
