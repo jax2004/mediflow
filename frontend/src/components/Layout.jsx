@@ -1,11 +1,22 @@
-import { Link, Outlet, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 export default function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // Mobile menu open/close state
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // Close the menu whenever the page changes
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [location.pathname]);
 
   const handleLogout = () => {
+    setMenuOpen(false);
     logout();
     navigate('/login');
   };
@@ -17,7 +28,16 @@ export default function Layout() {
     <>
       <nav className="nav">
         <Link to="/" className="brand">MediFlow</Link>
-        <div className="nav-links">
+        <button
+          type="button"
+          className="nav-toggle"
+          aria-label="Toggle menu"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((o) => !o)}
+        >
+          {menuOpen ? '✕' : '☰'}
+        </button>
+        <div className={`nav-links${menuOpen ? ' open' : ''}`}>
           {(!user || isPatient) && <Link to="/doctors">Doctors</Link>}
           {isPatient && <Link to="/appointments">My appointments</Link>}
           {isPatient && <Link to="/prescriptions">Prescriptions</Link>}
