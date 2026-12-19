@@ -12,7 +12,7 @@ export default function Layout() {
 
   const isPatient = user?.role === 'patient';
   const isDoctor = user?.role === 'doctor';
-
+  const isAdmin = user?.role === 'admin';
   return (
     <>
       <nav className="nav">
@@ -23,6 +23,7 @@ export default function Layout() {
           {isPatient && <Link to="/prescriptions">Prescriptions</Link>}
           {isDoctor && <Link to="/doctor/appointments">Appointments</Link>}
           {isDoctor && <Link to="/doctor/profile">My profile</Link>}
+          {isAdmin && <Link to="/admin/doctors">Verify doctors</Link>}
           {user ? (
             <>
               <Link to="/dashboard">Dashboard</Link>
