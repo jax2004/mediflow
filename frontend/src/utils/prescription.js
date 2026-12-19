@@ -30,11 +30,13 @@ export const issuedOn = (iso) =>
 
 // The PDF endpoint needs the Bearer token, so a plain link will not work.
 // Fetch it as a blob and download it. Throws Error with a readable message.
-export const downloadPrescriptionPdf = async (appointmentId, fileName) => {
+export const downloadPrescriptionPdf = async (appointmentId, fileName, role = 'patient') => {
   try {
-    const res = await api.get(`/prescriptions/my/appointment/${appointmentId}/pdf`, {
-      responseType: 'blob',
-    });
+    const path =
+      role === 'doctor'
+        ? `/prescriptions/appointment/${appointmentId}/pdf`
+        : `/prescriptions/my/appointment/${appointmentId}/pdf`;
+    const res = await api.get(path, { responseType: 'blob' });
     const url = URL.createObjectURL(res.data);
     const a = document.createElement('a');
     a.href = url;
