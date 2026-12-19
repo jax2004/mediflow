@@ -11,6 +11,7 @@ export default function Layout() {
   };
 
   const isPatient = user?.role === 'patient';
+  const isDoctor = user?.role === 'doctor';
 
   return (
     <>
@@ -20,6 +21,8 @@ export default function Layout() {
           {(!user || isPatient) && <Link to="/doctors">Doctors</Link>}
           {isPatient && <Link to="/appointments">My appointments</Link>}
           {isPatient && <Link to="/prescriptions">Prescriptions</Link>}
+          {isDoctor && <Link to="/doctor/appointments">Appointments</Link>}
+          {isDoctor && <Link to="/doctor/profile">My profile</Link>}
           {user ? (
             <>
               <Link to="/dashboard">Dashboard</Link>

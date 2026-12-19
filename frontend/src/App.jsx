@@ -12,6 +12,8 @@ import Booking from './pages/Booking';
 import MyAppointments from './pages/MyAppointments';
 import Prescriptions from './pages/Prescriptions';
 import PrescriptionDetail from './pages/PrescriptionDetail';
+import DoctorProfile from './pages/DoctorProfile';
+import DoctorAppointments from './pages/DoctorAppointments';
 
 export default function App() {
   return (
@@ -34,6 +36,12 @@ export default function App() {
           <Route path="/appointments" element={<MyAppointments />} />
           <Route path="/prescriptions" element={<Prescriptions />} />
           <Route path="/prescriptions/:appointmentId" element={<PrescriptionDetail />} />
+        </Route>
+
+        {/* doctor only */}
+        <Route element={<ProtectedRoute roles={['doctor']} />}>
+          <Route path="/doctor/profile" element={<DoctorProfile />} />
+          <Route path="/doctor/appointments" element={<DoctorAppointments />} />
         </Route>
 
         <Route path="*" element={<NotFound />} />

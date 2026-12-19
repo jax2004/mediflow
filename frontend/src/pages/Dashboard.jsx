@@ -14,6 +14,12 @@ export default function Dashboard() {
           <Link className="btn btn-outline" to="/prescriptions">My prescriptions</Link>
         </p>
       )}
+      {user.role === 'doctor' && (
+        <p className="row">
+          <Link className="btn" to="/doctor/appointments">Appointments</Link>
+          <Link className="btn btn-outline" to="/doctor/profile">My profile</Link>
+        </p>
+      )}
     </div>
   );
 }
