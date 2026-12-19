@@ -3,6 +3,7 @@ import api, { errMsg } from '../api/api.js';
 import { drName } from '../utils/helpers.js';
 
 const TABS = ['pending', 'approved', 'rejected'];
+const NMC_URL = 'https://www.nmc.org.in/information-desk/indian-medical-register';
 
 export default function AdminDoctors() {
   const [tab, setTab] = useState('pending');
@@ -128,6 +129,14 @@ export default function AdminDoctors() {
               <p className="muted" style={{ margin: '4px 0 0' }}>
                 {d.experienceYears} yrs experience · Fees ₹{d.fees} ·{' '}
                 {(d.consultationModes || []).join(', ')}
+              </p>
+                <p style={{ margin: '4px 0 0' }}>
+                Registration: <strong>{d.registrationNumber || 'not provided'}</strong>
+                {d.councilName && ` · ${d.councilName}`}
+              </p>
+              <p className="muted" style={{ margin: '4px 0 0' }}>
+                <a href={NMC_URL} target="_blank" rel="noreferrer">Check on NMC register</a>{' '}
+                (a missing result does not prove the doctor is unregistered)
               </p>
               {(d.clinic?.name || d.clinic?.city) && (
                 <p className="muted" style={{ margin: '4px 0 0' }}>
