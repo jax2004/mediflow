@@ -54,9 +54,11 @@ export default function Layout() {
     </main>
   );
 
-  // Logged out: simple top bar (same as before)
-    // Logged out: top bar with sliding pill
+   // Logged out
   if (!user) {
+    // Login and Register draw their own full-screen layout
+    const isAuthPage = location.pathname === '/login' || location.pathname === '/register';
+    if (isAuthPage) return <Outlet />;
     return (
       <>
         <PublicNav />
