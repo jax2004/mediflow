@@ -34,7 +34,7 @@ export default function Home() {
             <Link to="/dashboard" className="btn btn-lg">Go to dashboard</Link>
           ) : (
             <>
-              <Link to="/doctors" className="btn btn-lg">Browse doctors</Link>
+              <Link to="/doctors" className="btn btn-lg btn-cta">Browse doctors →</Link>
               <Link to="/login" className="btn btn-outline btn-lg">Login</Link>
               <Link to="/register" className="btn btn-outline btn-lg">Register</Link>
             </>
