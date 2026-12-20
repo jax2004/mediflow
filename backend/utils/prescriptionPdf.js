@@ -37,6 +37,27 @@ export const sendPrescriptionPdf = (res, { prescription, appointment, doctor, pa
   res.setHeader('Content-Disposition', `attachment; filename="prescription-${safeDate}.pdf"`);
   doc.pipe(res);
 
+  const bottomLimit = doc.page.height - MARGIN - 10;
+
+  // Start a new page if less than `height` points are left
+  const needSpace = (height) => {
+    if (doc.y + height > bottomLimit) {
+      doc.addPage();
+      doc.x = MARGIN;
+      doc.y = MARGIN;
+    }
+  };
+
+  // Heading + paragraph (used for diagnosis, advice, follow-up)
+  const textSection = (title, text) => {
+    if (!text) return;
+    needSpace(Math.min(doc.heightOfString(text, { width: WIDTH }), 80) + 30);
+    doc.font('Helvetica-Bold').fontSize(11).fillColor('#000000').text(title, MARGIN, doc.y, { width: WIDTH });
+    doc.moveDown(0.3);
+    doc.font('Helvetica').fontSize(10).text(text, MARGIN, doc.y, { width: WIDTH });
+    doc.moveDown(0.8);
+  };
+
   // ---- Header ----
   doc.font('Helvetica-Bold').fontSize(22).fillColor('#1a5fb4').text('MediFlow', MARGIN, MARGIN);
   doc.font('Helvetica').fontSize(10).fillColor('#555555').text('Book. Consult. Connect. Care.');
@@ -55,6 +76,14 @@ export const sendPrescriptionPdf = (res, { prescription, appointment, doctor, pa
   };
   const doctorText = doctor.specialization ? `${doctor.name} (${doctor.specialization})` : doctor.name;
   infoRow('Doctor:', doctorText || '-');
+  if (doctor.qualification) {
+    infoRow('Qualification:', doctor.qualification);
+  }
+  // Registration number must appear on every prescription (shown when the doctor has added it)
+  if (doctor.registrationNumber) {
+    const council = doctor.councilName ? ` (${doctor.councilName})` : '';
+    infoRow('Reg. No.:', `${doctor.registrationNumber}${council}`);
+  }
   infoRow('Patient:', patient.name || '-');
   infoRow(
     'Appointment:',
@@ -62,9 +91,12 @@ export const sendPrescriptionPdf = (res, { prescription, appointment, doctor, pa
   );
   infoRow('Issued on:', formatIST(prescription.issuedAt));
 
+  // ---- Diagnosis ----
+  doc.moveDown(0.5);
+  textSection('Diagnosis', prescription.diagnosis);
+
   // ---- Medicines table ----
   let y = doc.y + 10;
-  const bottomLimit = doc.page.height - MARGIN - 10;
 
   const drawRow = (cells, isHeader) => {
     doc.font(isHeader ? 'Helvetica-Bold' : 'Helvetica').fontSize(9);
@@ -107,16 +139,42 @@ export const sendPrescriptionPdf = (res, { prescription, appointment, doctor, pa
     );
   });
 
-  // ---- Footer ----
-  if (y + 50 > doc.page.height - MARGIN) {
-    doc.addPage();
-    y = MARGIN;
+  // Continue below the table with normal text flow
+  doc.x = MARGIN;
+  doc.y = y + 16;
+
+  // ---- Tests ----
+  // Older prescriptions have no tests field: nothing is printed for them
+  const tests = prescription.tests || [];
+  if (tests.length > 0) {
+    needSpace(60);
+    doc.font('Helvetica-Bold').fontSize(11).fillColor('#000000').text('Tests advised', MARGIN, doc.y, { width: WIDTH });
+    doc.moveDown(0.3);
+    tests.forEach((t, i) => {
+      needSpace(36);
+      const urgent = t.urgency === 'urgent' ? ' (Urgent)' : '';
+      doc.font('Helvetica-Bold').fontSize(10).fillColor('#000000').text(`${i + 1}. ${t.name}${urgent}`, MARGIN, doc.y, { width: WIDTH });
+      if (t.instruction) {
+        doc.font('Helvetica').fontSize(10).fillColor('#333333').text(`Instruction: ${t.instruction}`, MARGIN + 14, doc.y, {
+          width: WIDTH - 14,
+        });
+      }
+      doc.moveDown(0.4);
+    });
+    doc.moveDown(0.4);
   }
+
+  // ---- Advice and follow-up ----
+  textSection('Advice', prescription.advice);
+  textSection('Follow-up', prescription.followUp);
+
+  // ---- Footer ----
+  needSpace(50);
   doc
     .font('Helvetica-Oblique')
     .fontSize(9)
     .fillColor('#555555')
-    .text('Digitally issued by MediFlow', MARGIN, y + 20, { width: WIDTH, align: 'center' });
+    .text('Digitally issued by MediFlow', MARGIN, doc.y + 10, { width: WIDTH, align: 'center' });
 
   doc.end();
 };

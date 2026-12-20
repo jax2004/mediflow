@@ -1,11 +1,15 @@
 import Doctor from '../models/Doctor.js';
 import Appointment from '../models/Appointment.js';
-import Prescription, { DOSAGES, TIMINGS } from '../models/Prescription.js';
+import Prescription, { DOSAGES, TIMINGS, TEST_URGENCIES } from '../models/Prescription.js';
 import { sendPrescriptionPdf } from '../utils/prescriptionPdf.js';
 import { buildMedicineLinks } from '../utils/medicineLinks.js';
 
 const OBJECT_ID_RE = /^[a-f\d]{24}$/i; // 24-hex id check
 const MAX_MEDICINES = 10;
+const MAX_TESTS = 10;
+const MAX_DIAGNOSIS = 500;
+const MAX_ADVICE = 1000;
+const MAX_FOLLOW_UP = 200;
 
 // Check medicines array and return a clean copy (only allowed fields)
 const validateMedicines = (medicines) => {
@@ -50,8 +54,94 @@ const validateMedicines = (medicines) => {
   return { clean };
 };
 
+// Optional text field: missing -> '' ; otherwise must be a string up to max characters
+const validateText = (value, field, max) => {
+  if (value === undefined || value === null) return { clean: '' };
+  if (typeof value !== 'string' || value.trim().length > max) {
+    return { error: `${field} must be a string up to ${max} characters` };
+  }
+  return { clean: value.trim() };
+};
+
+// Optional tests array: missing -> [] ; otherwise check every row
+const validateTests = (tests) => {
+  if (tests === undefined || tests === null) return { clean: [] };
+  if (!Array.isArray(tests) || tests.length > MAX_TESTS) {
+    return { error: `tests must be an array of up to ${MAX_TESTS} items` };
+  }
+
+  const clean = [];
+  for (let i = 0; i < tests.length; i++) {
+    const t = tests[i];
+    const row = `tests[${i}]`;
+
+    if (typeof t !== 'object' || t === null || Array.isArray(t)) {
+      return { error: `${row} must be an object` };
+    }
+    if (typeof t.name !== 'string' || t.name.trim().length < 1 || t.name.trim().length > 100) {
+      return { error: `${row}.name must be a string of 1 to 100 characters` };
+    }
+    if (
+      t.instruction !== undefined &&
+      t.instruction !== null &&
+      (typeof t.instruction !== 'string' || t.instruction.trim().length > 200)
+    ) {
+      return { error: `${row}.instruction must be a string up to 200 characters` };
+    }
+    if (t.urgency !== undefined && (typeof t.urgency !== 'string' || !TEST_URGENCIES.includes(t.urgency))) {
+      return { error: `${row}.urgency must be one of: ${TEST_URGENCIES.join(', ')}` };
+    }
+
+    clean.push({
+      name: t.name.trim(),
+      instruction: t.instruction ? t.instruction.trim() : '',
+      urgency: t.urgency || 'routine',
+    });
+  }
+  return { clean };
+};
+
+// Validate the whole body of the draft request.
+// Returns { fields } (clean values) or { error }.
+const validateDraftBody = (body) => {
+  const med = validateMedicines(body.medicines);
+  if (med.error) return { error: med.error };
+
+  const diagnosis = validateText(body.diagnosis, 'diagnosis', MAX_DIAGNOSIS);
+  if (diagnosis.error) return { error: diagnosis.error };
+
+  const tests = validateTests(body.tests);
+  if (tests.error) return { error: tests.error };
+
+  const advice = validateText(body.advice, 'advice', MAX_ADVICE);
+  if (advice.error) return { error: advice.error };
+
+  const followUp = validateText(body.followUp, 'followUp', MAX_FOLLOW_UP);
+  if (followUp.error) return { error: followUp.error };
+
+  return {
+    fields: {
+      medicines: med.clean,
+      diagnosis: diagnosis.clean,
+      tests: tests.clean,
+      advice: advice.clean,
+      followUp: followUp.clean,
+    },
+  };
+};
+
+// Doctor block used in patient view and PDF (registration number is required on prescriptions)
+const buildDoctorInfo = (doctorDoc, name) => ({
+  name: name ?? '',
+  specialization: doctorDoc?.specialization ?? '',
+  qualification: doctorDoc?.qualification ?? '',
+  registrationNumber: doctorDoc?.registrationNumber ?? '',
+  councilName: doctorDoc?.councilName ?? '',
+});
+
 // PUT /api/prescriptions/appointment/:appointmentId  (doctor only)
-// Create a draft, or update the existing draft
+// Create a draft, or update the existing draft.
+// PUT replaces everything: a field that is not sent becomes empty.
 export const saveDraftPrescription = async (req, res) => {
   try {
     const { appointmentId } = req.params;
@@ -60,7 +150,7 @@ export const saveDraftPrescription = async (req, res) => {
     }
 
     const body = req.body ?? {};
-    const { clean, error } = validateMedicines(body.medicines);
+    const { fields, error } = validateDraftBody(body);
     if (error) {
       return res.status(400).json({ message: error });
     }
@@ -89,7 +179,11 @@ export const saveDraftPrescription = async (req, res) => {
       if (prescription.status === 'issued') {
         return res.status(409).json({ message: 'Prescription already issued, cannot edit' });
       }
-      prescription.medicines = clean;
+      prescription.medicines = fields.medicines;
+      prescription.diagnosis = fields.diagnosis;
+      prescription.tests = fields.tests;
+      prescription.advice = fields.advice;
+      prescription.followUp = fields.followUp;
       await prescription.save();
       return res.status(200).json({ message: 'Draft updated', prescription });
     }
@@ -98,7 +192,7 @@ export const saveDraftPrescription = async (req, res) => {
       appointment: appointment._id,
       doctor: doctor._id,
       patient: appointment.patient,
-      medicines: clean,
+      ...fields,
     });
     return res.status(201).json({ message: 'Draft created', prescription });
   } catch (err) {
@@ -210,10 +304,10 @@ export const issuePrescription = async (req, res) => {
   }
 };
 
-// Populate options: doctor's specialization + doctor's name (name lives on User)
+// Populate options: doctor's details + doctor's name (name lives on User)
 const DOCTOR_POPULATE = {
   path: 'doctor',
-  select: 'specialization user',
+  select: 'specialization qualification registrationNumber councilName user',
   populate: { path: 'user', select: 'name' },
 };
 
@@ -253,6 +347,7 @@ export const getMyPrescriptionByAppointment = async (req, res) => {
     return res.status(200).json({
       prescription: {
         _id: prescription._id,
+        diagnosis: prescription.diagnosis ?? '',
         medicines: prescription.medicines.map((m) => ({
           name: m.name,
           dosage: m.dosage,
@@ -261,6 +356,13 @@ export const getMyPrescriptionByAppointment = async (req, res) => {
           note: m.note,
           links: buildMedicineLinks(m.name),
         })),
+        tests: (prescription.tests ?? []).map((t) => ({
+          name: t.name,
+          instruction: t.instruction ?? '',
+          urgency: t.urgency ?? 'routine',
+        })),
+        advice: prescription.advice ?? '',
+        followUp: prescription.followUp ?? '',
         status: prescription.status,
         issuedAt: prescription.issuedAt,
         version: prescription.version,
@@ -272,10 +374,7 @@ export const getMyPrescriptionByAppointment = async (req, res) => {
         endTime: appointment.endTime,
         mode: appointment.mode,
       },
-      doctor: {
-        name: appointment.doctor?.user?.name ?? '',
-        specialization: appointment.doctor?.specialization ?? '',
-      },
+      doctor: buildDoctorInfo(appointment.doctor, appointment.doctor?.user?.name),
       patient: { name: req.user.name },
     });
   } catch (err) {
@@ -374,10 +473,7 @@ export const downloadMyPrescriptionPdf = async (req, res) => {
     return sendPrescriptionPdf(res, {
       prescription,
       appointment,
-      doctor: {
-        name: appointment.doctor?.user?.name ?? '',
-        specialization: appointment.doctor?.specialization ?? '',
-      },
+      doctor: buildDoctorInfo(appointment.doctor, appointment.doctor?.user?.name),
       patient: { name: req.user.name },
     });
   } catch (err) {
@@ -409,7 +505,7 @@ export const downloadPrescriptionPdf = async (req, res) => {
     return sendPrescriptionPdf(res, {
       prescription,
       appointment,
-      doctor: { name: req.user.name, specialization: doctor.specialization },
+      doctor: buildDoctorInfo(doctor, req.user.name),
       patient: { name: appointment.patient?.name ?? '' },
     });
   } catch (err) {

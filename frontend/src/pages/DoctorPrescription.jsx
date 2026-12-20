@@ -6,7 +6,15 @@ import { dosageLabel, timingLabel, issuedOn, downloadPrescriptionPdf } from '../
 
 const DOSAGES = ['1-0-0', '0-1-0', '0-0-1', '1-1-0', '1-0-1', '0-1-1', '1-1-1'];
 const TIMINGS = ['before_meal', 'after_meal'];
+const URGENCIES = ['routine', 'urgent'];
 const MAX_ROWS = 10;
+const MAX_TESTS = 10;
+const MAX_DIAGNOSIS = 500;
+const MAX_ADVICE = 1000;
+const MAX_FOLLOW_UP = 200;
+
+// full-width style for textareas (works even without a global textarea style)
+const areaStyle = { width: '100%', boxSizing: 'border-box', fontFamily: 'inherit' };
 
 let rowCounter = 0;
 const newRow = (m = {}) => ({
@@ -18,8 +26,15 @@ const newRow = (m = {}) => ({
   note: m.note || '',
 });
 
-// returns an error text or '' if all rows are valid
-const validateRows = (rows) => {
+const newTest = (t = {}) => ({
+  key: ++rowCounter,
+  name: t.name || '',
+  instruction: t.instruction || '',
+  urgency: t.urgency || 'routine',
+});
+
+// returns an error text or '' if everything is valid
+const validateForm = (rows, tests, diagnosis, advice, followUp) => {
   if (rows.length < 1) return 'Add at least one medicine.';
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
@@ -36,6 +51,26 @@ const validateRows = (rows) => {
       return `Medicine ${n}: note can be up to 200 characters.`;
     }
   }
+  for (let i = 0; i < tests.length; i++) {
+    const t = tests[i];
+    const n = i + 1;
+    const name = t.name.trim();
+    if (name.length < 1 || name.length > 100) {
+      return `Test ${n}: name must be 1 to 100 characters. Remove the row if you do not need it.`;
+    }
+    if (t.instruction.trim().length > 200) {
+      return `Test ${n}: instruction can be up to 200 characters.`;
+    }
+  }
+  if (diagnosis.trim().length > MAX_DIAGNOSIS) {
+    return `Diagnosis can be up to ${MAX_DIAGNOSIS} characters.`;
+  }
+  if (advice.trim().length > MAX_ADVICE) {
+    return `Advice can be up to ${MAX_ADVICE} characters.`;
+  }
+  if (followUp.trim().length > MAX_FOLLOW_UP) {
+    return `Follow-up can be up to ${MAX_FOLLOW_UP} characters.`;
+  }
   return '';
 };
 
@@ -48,6 +83,10 @@ export default function DoctorPrescription() {
   const [status, setStatus] = useState('none'); // none | draft | issued
   const [issuedAt, setIssuedAt] = useState(null);
   const [rows, setRows] = useState([newRow()]);
+  const [tests, setTests] = useState([]);
+  const [diagnosis, setDiagnosis] = useState('');
+  const [advice, setAdvice] = useState('');
+  const [followUp, setFollowUp] = useState('');
   const [dirty, setDirty] = useState(false);
 
   const [saving, setSaving] = useState(false);
@@ -74,6 +113,10 @@ export default function DoctorPrescription() {
         setRows(
           prescription.medicines.length ? prescription.medicines.map((m) => newRow(m)) : [newRow()]
         );
+        setTests((prescription.tests || []).map((t) => newTest(t)));
+        setDiagnosis(prescription.diagnosis || '');
+        setAdvice(prescription.advice || '');
+        setFollowUp(prescription.followUp || '');
         setDirty(false);
       })
       .catch((err) => {
@@ -93,31 +136,50 @@ export default function DoctorPrescription() {
 
   const readOnly = status === 'issued';
 
-  const updateRow = (key, field, value) => {
-    setRows((list) => list.map((r) => (r.key === key ? { ...r, [field]: value } : r)));
+  // any edit: mark as unsaved, clear messages, close the issue confirm box
+  const touch = () => {
     setDirty(true);
     setNotice('');
     setConfirmIssue(false);
+  };
+
+  const updateRow = (key, field, value) => {
+    setRows((list) => list.map((r) => (r.key === key ? { ...r, [field]: value } : r)));
+    touch();
   };
 
   const addRow = () => {
     if (rows.length >= MAX_ROWS) return;
     setRows((list) => [...list, newRow()]);
-    setDirty(true);
-    setConfirmIssue(false);
+    touch();
   };
 
   const removeRow = (key) => {
     if (rows.length <= 1) return;
     setRows((list) => list.filter((r) => r.key !== key));
-    setDirty(true);
-    setConfirmIssue(false);
+    touch();
+  };
+
+  const updateTest = (key, field, value) => {
+    setTests((list) => list.map((t) => (t.key === key ? { ...t, [field]: value } : t)));
+    touch();
+  };
+
+  const addTest = () => {
+    if (tests.length >= MAX_TESTS) return;
+    setTests((list) => [...list, newTest()]);
+    touch();
+  };
+
+  const removeTest = (key) => {
+    setTests((list) => list.filter((t) => t.key !== key));
+    touch();
   };
 
   const saveDraft = async () => {
     setError('');
     setNotice('');
-    const problem = validateRows(rows);
+    const problem = validateForm(rows, tests, diagnosis, advice, followUp);
     if (problem) {
       setError(problem);
       return;
@@ -131,7 +193,18 @@ export default function DoctorPrescription() {
         durationDays: Number(r.durationDays),
         note: r.note.trim(),
       }));
-      const res = await api.put(`/prescriptions/appointment/${appointmentId}`, { medicines });
+      const testList = tests.map((t) => ({
+        name: t.name.trim(),
+        instruction: t.instruction.trim(),
+        urgency: t.urgency,
+      }));
+      const res = await api.put(`/prescriptions/appointment/${appointmentId}`, {
+        diagnosis: diagnosis.trim(),
+        medicines,
+        tests: testList,
+        advice: advice.trim(),
+        followUp: followUp.trim(),
+      });
       setStatus(res.data.prescription.status);
       setDirty(false);
       setNotice('Draft saved.');
@@ -208,6 +281,24 @@ export default function DoctorPrescription() {
         <p className="muted">Issued on {issuedOn(issuedAt)}. It can no longer be edited.</p>
       )}
 
+      {/* Diagnosis */}
+      <div className="card pf">
+        <label htmlFor="diagnosis">Diagnosis / clinical note (optional)</label>
+        <textarea
+          id="diagnosis"
+          rows={3}
+          maxLength={MAX_DIAGNOSIS}
+          style={areaStyle}
+          value={diagnosis}
+          disabled={readOnly || busy}
+          onChange={(e) => {
+            setDiagnosis(e.target.value);
+            touch();
+          }}
+        />
+      </div>
+
+      {/* Medicines */}
       <div className="card pf">
         {rows.map((r, i) => (
           <div key={r.key} className="rx-row">
@@ -304,6 +395,112 @@ export default function DoctorPrescription() {
             You can add up to {MAX_ROWS} medicines.
           </p>
         )}
+      </div>
+
+      {/* Tests */}
+      <div className="card pf">
+        <strong>Tests (optional)</strong>
+        {tests.length === 0 && (
+          <p className="muted" style={{ margin: '6px 0 10px' }}>
+            {readOnly ? 'No tests advised.' : 'No tests added yet.'}
+          </p>
+        )}
+
+        {tests.map((t, i) => (
+          <div key={t.key} className="rx-row">
+            <div className="appt-top">
+              <strong>Test {i + 1}</strong>
+              {!readOnly && (
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => removeTest(t.key)}
+                  disabled={busy}
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+
+            <label htmlFor={`tname-${t.key}`}>Test name *</label>
+            <input
+              id={`tname-${t.key}`}
+              type="text"
+              maxLength={100}
+              value={t.name}
+              disabled={readOnly || busy}
+              onChange={(e) => updateTest(t.key, 'name', e.target.value)}
+            />
+
+            <div className="pf-grid">
+              <div>
+                <label htmlFor={`tinst-${t.key}`}>Instruction (e.g. fasting 8 hours)</label>
+                <input
+                  id={`tinst-${t.key}`}
+                  type="text"
+                  maxLength={200}
+                  value={t.instruction}
+                  disabled={readOnly || busy}
+                  onChange={(e) => updateTest(t.key, 'instruction', e.target.value)}
+                />
+              </div>
+              <div>
+                <label htmlFor={`turg-${t.key}`}>Urgency</label>
+                <select
+                  id={`turg-${t.key}`}
+                  value={t.urgency}
+                  disabled={readOnly || busy}
+                  onChange={(e) => updateTest(t.key, 'urgency', e.target.value)}
+                >
+                  {URGENCIES.map((u) => (
+                    <option key={u} value={u}>{u === 'urgent' ? 'Urgent' : 'Routine'}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+        ))}
+
+        {!readOnly && (
+          <button
+            type="button"
+            className="btn btn-outline"
+            onClick={addTest}
+            disabled={busy || tests.length >= MAX_TESTS}
+          >
+            + Add test
+          </button>
+        )}
+      </div>
+
+      {/* Advice + follow-up */}
+      <div className="card pf">
+        <label htmlFor="advice">Advice (diet, rest, what to avoid) (optional)</label>
+        <textarea
+          id="advice"
+          rows={4}
+          maxLength={MAX_ADVICE}
+          style={areaStyle}
+          value={advice}
+          disabled={readOnly || busy}
+          onChange={(e) => {
+            setAdvice(e.target.value);
+            touch();
+          }}
+        />
+
+        <label htmlFor="followup">Follow-up (e.g. after 5 days, or if not better) (optional)</label>
+        <input
+          id="followup"
+          type="text"
+          maxLength={MAX_FOLLOW_UP}
+          value={followUp}
+          disabled={readOnly || busy}
+          onChange={(e) => {
+            setFollowUp(e.target.value);
+            touch();
+          }}
+        />
       </div>
 
       {error && <p className="error" style={{ marginBottom: 12 }}>{error}</p>}
