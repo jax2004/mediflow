@@ -13,6 +13,7 @@ export default function Register() {
   if (user) return <Navigate to="/dashboard" replace />;
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+  const setRole = (role) => setForm({ ...form, role });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -31,24 +32,55 @@ export default function Register() {
   };
 
   return (
-    <form className="card form" onSubmit={handleSubmit}>
-      <h2>Register</h2>
+    <form className="card form auth-card" onSubmit={handleSubmit}>
+      <div className="auth-logo">M</div>
+      <h2 className="auth-title">Create your account</h2>
+      <p className="auth-sub">Join MediFlow as a patient or a doctor</p>
       {error && <p className="error">{error}</p>}
-      <label>Name</label>
-      <input value={form.name} onChange={set('name')} required />
-      <label>Email</label>
-      <input type="email" value={form.email} onChange={set('email')} required />
-      <label>Phone (optional)</label>
-      <input value={form.phone} onChange={set('phone')} />
-      <label>Password (min 6)</label>
-      <input type="password" value={form.password} onChange={set('password')} minLength={6} required />
+
       <label>I am a</label>
-      <select value={form.role} onChange={set('role')}>
-        <option value="patient">Patient</option>
-        <option value="doctor">Doctor</option>
-      </select>
+      <div className="role-toggle">
+        <button
+          type="button"
+          className={`role-btn${form.role === 'patient' ? ' active' : ''}`}
+          onClick={() => setRole('patient')}
+        >
+          Patient
+        </button>
+        <button
+          type="button"
+          className={`role-btn${form.role === 'doctor' ? ' active' : ''}`}
+          onClick={() => setRole('doctor')}
+        >
+          Doctor
+        </button>
+      </div>
+
+      <label>Name</label>
+      <input placeholder="Your full name" value={form.name} onChange={set('name')} required />
+      <label>Email</label>
+      <input
+        type="email"
+        autoComplete="email"
+        placeholder="you@example.com"
+        value={form.email}
+        onChange={set('email')}
+        required
+      />
+      <label>Phone (optional)</label>
+      <input placeholder="Mobile number" value={form.phone} onChange={set('phone')} />
+      <label>Password (min 6)</label>
+      <input
+        type="password"
+        autoComplete="new-password"
+        placeholder="At least 6 characters"
+        value={form.password}
+        onChange={set('password')}
+        minLength={6}
+        required
+      />
       <button className="btn" disabled={busy}>{busy ? 'Please wait...' : 'Create account'}</button>
-      <p className="muted">Already have an account? <Link to="/login">Login</Link></p>
+      <p className="muted auth-foot">Already have an account? <Link to="/login">Login</Link></p>
     </form>
   );
 }
