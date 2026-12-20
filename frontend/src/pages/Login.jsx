@@ -28,15 +28,31 @@ export default function Login() {
   };
 
   return (
-    <form className="card form" onSubmit={handleSubmit}>
-      <h2>Login</h2>
+    <form className="card form auth-card" onSubmit={handleSubmit}>
+      <div className="auth-logo">M</div>
+      <h2 className="auth-title">Welcome back</h2>
+      <p className="auth-sub">Login to your MediFlow account</p>
       {error && <p className="error">{error}</p>}
       <label>Email</label>
-      <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+      <input
+        type="email"
+        autoComplete="email"
+        placeholder="you@example.com"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        required
+      />
       <label>Password</label>
-      <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+      <input
+        type="password"
+        autoComplete="current-password"
+        placeholder="Your password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        required
+      />
       <button className="btn" disabled={busy}>{busy ? 'Please wait...' : 'Login'}</button>
-      <p className="muted">New here? <Link to="/register">Register</Link></p>
+      <p className="muted auth-foot">New here? <Link to="/register">Create an account</Link></p>
     </form>
   );
 }
